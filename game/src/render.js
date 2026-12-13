@@ -304,16 +304,17 @@ function drawBoard(ctx, state) {
   }
   for (const u of state.units.filter((u) => u.alive)) drawUnit(ctx, u, state);
   // floaters: damage numbers, miss reasons
-  for (const f of state.floaters) {
+  state.floaters.forEach((f, fi) => {
+    const stack = state.floaters.slice(0, fi).filter((o) => Math.abs(o.x - f.x) <= 1 && Math.abs(o.y - f.y) <= 1).length;
     const cx = BOARD_X + f.x * TILE + TILE / 2;
-    const cy = BOARD_Y + f.y * TILE - 6 - (f.rise || 0);
+    const cy = BOARD_Y + f.y * TILE - 6 - (f.rise || 0) - stack * 30;
     ctx.font = `bold ${f.type === 'miss' ? 19 : 26}px Verdana, sans-serif`;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(8,10,20,0.92)';
     ctx.strokeText(f.text, cx, cy);
     ctx.fillStyle = f.type === 'heal' ? '#5ee08a' : f.type === 'miss' ? '#bfe3ff' : f.type === 'crit' ? '#ffd166' : '#ff6b5e';
     ctx.fillText(f.text, cx, cy);
-  }
+  });
 }
 
 function button(ctx, state, id, x, y, w, h, label, opts = {}) {
@@ -336,10 +337,10 @@ function unitCard(ctx, state, x, y, w) {
     drawUnitFigure(ctx, def, x + w - 84, y + 84, 1.05);
     text(ctx, atk.name, x + 84, y + 124, 16, GOLD, true, 'center');
     text(ctx, atk.label, x + 84, y + 144, 13, INK, false, 'center');
-    text(ctx, `HP ${atk.hp}/${atk.maxHp}`, x + 84, y + 160, 13, '#9fb7a8', true, 'center');
+    text(ctx, `HP ${atk.hp}/${atk.maxHp}`, x + 84, y + 158, 12, '#9fb7a8', true, 'center');
     text(ctx, def.name, x + w - 84, y + 124, 16, '#ff8a7a', true, 'center');
     text(ctx, def.label, x + w - 84, y + 144, 13, INK, false, 'center');
-    text(ctx, `HP ${def.hp}/${def.maxHp}`, x + w - 84, y + 160, 13, '#9fb7a8', true, 'center');
+    text(ctx, `HP ${def.hp}/${def.maxHp}`, x + w - 84, y + 158, 12, '#9fb7a8', true, 'center');
     text(ctx, 'VS', x + w / 2, y + 62, 24, GOLD, true, 'center');
     if (fc.heal !== undefined) {
       text(ctx, `Heal +${fc.heal} HP`, x + w / 2, y + 96, 22, '#5ee08a', true, 'center');
@@ -351,6 +352,27 @@ function unitCard(ctx, state, x, y, w) {
       text(ctx, fc.counter ? `Counter: ${fc.counter.damage} dmg at ${fc.counter.hit}%` : 'No counterattack',
         x + w / 2, y + 138, 14, fc.counter ? '#ffb199' : '#9fb7a8', false, 'center');
       if (fc.terrainDef) text(ctx, `${fc.terrainName}: +${fc.terrainDef} DEF`, x + w / 2, y + 158, 13, '#bfe3ff', false, 'center');
+    }
+    // HP ghost bars under each duellist: green = HP kept, red ghost = HP this
+    // strike (right) or the counterattack (left) would remove. Heal shows +green.
+    const ghostBar = (cx, unit, delta) => {
+      const bw = 118, bx = cx - bw / 2, by = y + 110;
+      ctx.fillStyle = 'rgba(8,10,20,0.9)'; rr(ctx, bx - 2, by - 2, bw + 4, 12, 5); ctx.fill();
+      const cur = Math.max(0, unit.hp / unit.maxHp);
+      const after = Math.max(0, Math.min(1, (unit.hp + delta) / unit.maxHp));
+      ctx.fillStyle = '#5ee08a'; rr(ctx, bx, by, bw * Math.min(cur, after), 8, 4); ctx.fill();
+      if (delta < 0 && cur > after) {
+        ctx.fillStyle = 'rgba(255,70,60,0.95)';
+        ctx.fillRect(bx + bw * after, by, bw * (cur - after), 8);
+      } else if (delta > 0 && after > cur) {
+        ctx.fillStyle = 'rgba(160,255,190,0.95)';
+        ctx.fillRect(bx + bw * cur, by, bw * (after - cur), 8);
+      }
+    };
+    if (fc.heal !== undefined) { ghostBar(x + 84, atk, 0); ghostBar(x + w - 84, def, fc.heal); }
+    else {
+      ghostBar(x + 84, atk, fc.counter ? -fc.counter.damage : 0);
+      ghostBar(x + w - 84, def, -fc.damage);
     }
     button(ctx, state, 'confirm', x + 90, y + 172, 160, 34, 'STRIKE  (Enter)', { primary: true, size: 15 });
     button(ctx, state, 'cancel', x + w - 250, y + 172, 160, 34, 'Back  (Esc)', { size: 15 });
